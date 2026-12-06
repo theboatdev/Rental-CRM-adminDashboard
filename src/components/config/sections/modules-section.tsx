@@ -3,13 +3,19 @@
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import type { ModuleKey, TenantConfig } from "@/lib/contract";
+import { SUPPLIER_COST_BASES, type ModuleKey, type SupplierCostBasis, type TenantConfig } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { Field, NumberField, SwitchField, TextField } from "../field";
 import { LinesTextarea } from "../lines-textarea";
 import type { SectionProps } from "../types";
 
 type ReservationMode = TenantConfig["modules"]["rentals"]["reservationMode"];
+
+const SUPPLIER_COST_BASIS_LABELS: Record<SupplierCostBasis, { label: string; hint: string }> = {
+  DAILY: { label: "Daily", hint: "Amount × billable days on each booking" },
+  MONTHLY: { label: "Monthly", hint: "Lease accrued over the contract period, rented or not" },
+  FIXED: { label: "Fixed", hint: "Flat amount on each booking" },
+};
 
 export function ModulesSection(props: SectionProps) {
   const { config, update, issue, meta } = props;
@@ -88,10 +94,11 @@ function ModuleSettings({ moduleKey, config, update, issue, meta }: SectionProps
           <SwitchField
             id="vehicles-thirdPartyVehicles"
             label="Third-party vehicle tracking"
-            description="Marks vehicles as owned or supplier-sourced, adds a supplier rental cost on those bookings, and breaks profit into gross and net."
+            description="Marks vehicles as owned or supplier-sourced, records what the tenant pays the supplier (daily, monthly or fixed), adds the supplier cost to those bookings and finance, and breaks profit into gross and net."
             checked={m.vehicles.thirdPartyVehicles ?? false}
             onCheckedChange={(v) => update((d) => { d.modules.vehicles.thirdPartyVehicles = v; })}
           />
+          {m.vehicles.thirdPartyVehicles && <SupplierCostSettings config={config} update={update} issue={issue} />}
           <SwitchField
             id="vehicles-rateOnVehicle"
             label="Require daily rate on vehicle"
@@ -251,4 +258,79 @@ function firstIssueUnder(issue: SectionProps["issue"], path: string, length: num
     if (message) return `Line ${i + 1}: ${message}`;
   }
   return undefined;
+}
+
+/** Which supplier cost bases a tenant may use on third-party vehicles, and the one new vehicles start with. */
+function SupplierCostSettings({ config, update, issue }: Pick<SectionProps, "config" | "update" | "issue">) {
+  const bases = config.modules.vehicles.supplierCostBases ?? SUPPLIER_COST_BASES;
+  const fallbackDefault = bases.includes("DAILY") ? "DAILY" : bases[0];
+  const defaultBasis = config.modules.vehicles.supplierCostDefaultBasis ?? fallbackDefault;
+
+  const toggleBasis = (basis: SupplierCostBasis) =>
+    update((d) => {
+      const current = d.modules.vehicles.supplierCostBases ?? [...SUPPLIER_COST_BASES];
+      const next = current.includes(basis) ? current.filter((b) => b !== basis) : [...current, basis];
+      if (next.length === 0) return; // at least one basis stays allowed
+      // Keep the canonical order so the published config diff stays tidy.
+      d.modules.vehicles.supplierCostBases = SUPPLIER_COST_BASES.filter((b) => next.includes(b));
+      const currentDefault = d.modules.vehicles.supplierCostDefaultBasis ?? "DAILY";
+      if (!next.includes(currentDefault)) d.modules.vehicles.supplierCostDefaultBasis = d.modules.vehicles.supplierCostBases[0];
+    });
+
+  return (
+    <>
+      <Field
+        label="Supplier cost bases"
+        htmlFor="vehicles-supplierCostBases"
+        hint="How this tenant may record what they pay suppliers for third-party vehicles. At least one is required."
+        error={issue("modules.vehicles.supplierCostBases")}
+        className="sm:col-span-2"
+      >
+        <div id="vehicles-supplierCostBases" role="group" className="grid gap-2 sm:grid-cols-3">
+          {SUPPLIER_COST_BASES.map((basis) => {
+            const on = bases.includes(basis);
+            const { label, hint } = SUPPLIER_COST_BASIS_LABELS[basis];
+            return (
+              <button
+                key={basis}
+                type="button"
+                aria-pressed={on}
+                disabled={on && bases.length === 1}
+                onClick={() => toggleBasis(basis)}
+                className={cn(
+                  "rounded-md border px-3 py-2 text-left text-sm transition-colors disabled:cursor-not-allowed",
+                  on ? "border-primary bg-primary/5" : "bg-background text-muted-foreground hover:bg-muted/50",
+                )}
+              >
+                <span className="font-medium">{label}</span>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+      <Field
+        label="Default supplier cost basis"
+        htmlFor="vehicles-supplierCostDefaultBasis"
+        hint="Pre-selected when staff add a third-party vehicle."
+        error={issue("modules.vehicles.supplierCostDefaultBasis")}
+      >
+        <Select
+          value={defaultBasis}
+          onValueChange={(v) => update((d) => { d.modules.vehicles.supplierCostDefaultBasis = v as SupplierCostBasis; })}
+        >
+          <SelectTrigger id="vehicles-supplierCostDefaultBasis" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {bases.map((basis) => (
+              <SelectItem key={basis} value={basis}>
+                {SUPPLIER_COST_BASIS_LABELS[basis].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+    </>
+  );
 }
