@@ -19,6 +19,9 @@ export type ModuleKey =
   | "guestPortal";
 
 export type ResidentType = "local" | "tourist";
+/** How a third-party vehicle's supplier charges the tenant (per rented day, monthly lease, flat per booking). */
+export type SupplierCostBasis = "DAILY" | "MONTHLY" | "FIXED";
+export const SUPPLIER_COST_BASES: SupplierCostBasis[] = ["DAILY", "MONTHLY", "FIXED"];
 export type TenantStatus = "provisioning" | "active" | "suspended" | "archived";
 
 interface Toggle {
@@ -98,7 +101,15 @@ export interface TenantConfig {
   };
   modules: {
     dashboard: Toggle;
-    vehicles: Toggle & { serviceIntervalKm: number; thirdPartyVehicles: boolean; rateOnVehicle: boolean };
+    vehicles: Toggle & {
+      serviceIntervalKm: number;
+      thirdPartyVehicles: boolean;
+      /** Supplier cost bases staff may pick on third-party vehicles. Absent on older configs (= all). */
+      supplierCostBases?: SupplierCostBasis[];
+      /** Pre-selected basis on new third-party vehicles; must be in supplierCostBases. */
+      supplierCostDefaultBasis?: SupplierCostBasis;
+      rateOnVehicle: boolean;
+    };
     renters: Toggle;
     rentals: Toggle & {
       inspectionPoints: string[];
