@@ -22,6 +22,9 @@ export type ResidentType = "local" | "tourist";
 /** How a third-party vehicle's supplier charges the tenant (per rented day, monthly lease, flat per booking). */
 export type SupplierCostBasis = "DAILY" | "MONTHLY" | "FIXED";
 export const SUPPLIER_COST_BASES: SupplierCostBasis[] = ["DAILY", "MONTHLY", "FIXED"];
+/** Built-in filters of the tenant app's fleet tab, in their default order. */
+export type VehicleFilter = "status" | "transmission" | "fuelType" | "ownership" | "make" | "documentAlerts";
+export const VEHICLE_FILTERS: VehicleFilter[] = ["status", "transmission", "fuelType", "ownership", "make", "documentAlerts"];
 export type TenantStatus = "provisioning" | "active" | "suspended" | "archived";
 
 interface Toggle {
@@ -109,6 +112,8 @@ export interface TenantConfig {
       /** Pre-selected basis on new third-party vehicles; must be in supplierCostBases. */
       supplierCostDefaultBasis?: SupplierCostBasis;
       rateOnVehicle: boolean;
+      /** The fleet tab's filters. Absent on older configs (= every built-in filter, no custom ones). */
+      filters?: { builtIn: VehicleFilter[]; customFields: string[] };
     };
     renters: Toggle;
     rentals: Toggle & {

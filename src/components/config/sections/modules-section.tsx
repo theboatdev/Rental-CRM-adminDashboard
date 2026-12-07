@@ -3,7 +3,7 @@
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { SUPPLIER_COST_BASES, type ModuleKey, type SupplierCostBasis, type TenantConfig } from "@/lib/contract";
+import { SUPPLIER_COST_BASES, VEHICLE_FILTERS, type ModuleKey, type SupplierCostBasis, type TenantConfig, type VehicleFilter } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { Field, NumberField, SwitchField, TextField } from "../field";
 import { LinesTextarea } from "../lines-textarea";
@@ -15,6 +15,15 @@ const SUPPLIER_COST_BASIS_LABELS: Record<SupplierCostBasis, { label: string; hin
   DAILY: { label: "Daily", hint: "Amount × billable days on each booking" },
   MONTHLY: { label: "Monthly", hint: "Lease accrued over the contract period, rented or not" },
   FIXED: { label: "Fixed", hint: "Flat amount on each booking" },
+};
+
+const VEHICLE_FILTER_LABELS: Record<VehicleFilter, { label: string; hint: string }> = {
+  status: { label: "Availability", hint: "Available, rented out or in maintenance" },
+  transmission: { label: "Transmission", hint: "Automatic or manual. Hidden when the field is off" },
+  fuelType: { label: "Fuel type", hint: "Petrol, diesel, hybrid or electric. Hidden when the field is off" },
+  ownership: { label: "Own fleet / third-party", hint: "Only shows when third-party tracking is on" },
+  make: { label: "Make", hint: "The makes in the fleet. Only shows with more than one" },
+  documentAlerts: { label: "Document alerts", hint: "Expired or expiring documents. Needs vehicle document types" },
 };
 
 export function ModulesSection(props: SectionProps) {
@@ -106,6 +115,7 @@ function ModuleSettings({ moduleKey, config, update, issue, meta }: SectionProps
             checked={m.vehicles.rateOnVehicle ?? true}
             onCheckedChange={(v) => update((d) => { d.modules.vehicles.rateOnVehicle = v; })}
           />
+          <FleetFilterSettings config={config} update={update} issue={issue} />
         </>,
       );
     case "rentals":
@@ -258,6 +268,100 @@ function firstIssueUnder(issue: SectionProps["issue"], path: string, length: num
     if (message) return `Line ${i + 1}: ${message}`;
   }
   return undefined;
+}
+
+/**
+ * Which filters the tenant app's fleet tab offers next to its search bar: the
+ * built-in ones, and vehicle custom fields of type select or yes/no.
+ */
+function FleetFilterSettings({ config, update, issue }: Pick<SectionProps, "config" | "update" | "issue">) {
+  const filters = config.modules.vehicles.filters ?? { builtIn: VEHICLE_FILTERS, customFields: [] };
+  const eligible = config.fields.vehicles.custom.filter((field) => field.type === "select" || field.type === "boolean");
+  // Filters naming a field that was removed or changed type: shown so they can be turned off (publishing rejects them).
+  const stale = filters.customFields.filter((key) => !eligible.some((field) => field.key === key));
+  const customError = filters.customFields.map((_, i) => issue(`modules.vehicles.filters.customFields[${i}]`)).find(Boolean);
+
+  const edit = (mutate: (filters: { builtIn: VehicleFilter[]; customFields: string[] }) => void) =>
+    update((d) => {
+      const current = d.modules.vehicles.filters ?? { builtIn: [...VEHICLE_FILTERS], customFields: [] };
+      mutate(current);
+      d.modules.vehicles.filters = current;
+    });
+  const toggleBuiltIn = (filter: VehicleFilter) =>
+    edit((f) => {
+      const next = f.builtIn.includes(filter) ? f.builtIn.filter((x) => x !== filter) : [...f.builtIn, filter];
+      // Keep the canonical order so the published config diff stays tidy.
+      f.builtIn = VEHICLE_FILTERS.filter((x) => next.includes(x));
+    });
+  const toggleCustom = (key: string) =>
+    edit((f) => {
+      f.customFields = f.customFields.includes(key) ? f.customFields.filter((x) => x !== key) : [...f.customFields, key];
+    });
+
+  const toggleClass = (on: boolean) =>
+    cn(
+      "rounded-md border px-3 py-2 text-left text-sm transition-colors",
+      on ? "border-primary bg-primary/5" : "bg-background text-muted-foreground hover:bg-muted/50",
+    );
+
+  return (
+    <>
+      <Field
+        label="Fleet filters"
+        htmlFor="vehicles-filters"
+        hint="Filters on the fleet tab, next to its search bar (by plate or make and model, always there). A filter that can't apply to this tenant stays hidden."
+        error={issue("modules.vehicles.filters.builtIn")}
+        className="sm:col-span-2"
+      >
+        <div id="vehicles-filters" role="group" className="grid gap-2 sm:grid-cols-3">
+          {VEHICLE_FILTERS.map((filter) => {
+            const on = filters.builtIn.includes(filter);
+            const { label, hint } = VEHICLE_FILTER_LABELS[filter];
+            return (
+              <button key={filter} type="button" aria-pressed={on} onClick={() => toggleBuiltIn(filter)} className={toggleClass(on)}>
+                <span className="font-medium">{label}</span>
+                <span className="block text-xs text-muted-foreground">{hint}</span>
+              </button>
+            );
+          })}
+        </div>
+      </Field>
+      <Field
+        label="Custom field filters"
+        htmlFor="vehicles-filters-custom"
+        hint="Vehicle custom fields of type choice list or yes/no that staff can filter by."
+        error={customError}
+        className="sm:col-span-2"
+      >
+        {eligible.length === 0 && stale.length === 0 ? (
+          <p id="vehicles-filters-custom" className="text-sm text-muted-foreground">
+            Add a choice list or yes/no field under Fields → Vehicles to filter by it.
+          </p>
+        ) : (
+          <div id="vehicles-filters-custom" role="group" className="grid gap-2 sm:grid-cols-3">
+            {eligible.map((field) => {
+              const on = filters.customFields.includes(field.key);
+              return (
+                <button key={field.key} type="button" aria-pressed={on} onClick={() => toggleCustom(field.key)} className={toggleClass(on)}>
+                  <span className="font-medium">{field.label || field.key}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {field.type === "select" ? "Choice list" : "Yes/no"}
+                    {field.active ? "" : " · field is off, so hidden"}
+                  </span>
+                </button>
+              );
+            })}
+            {stale.map((key) => (
+              <button key={key} type="button" aria-pressed onClick={() => toggleCustom(key)} className={cn(toggleClass(true), "border-destructive")}>
+                <span className="font-medium">{key}</span>
+                <span className="block text-xs text-destructive">No longer a choice list or yes/no field. Click to remove</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </Field>
+    </>
+  );
 }
 
 /** Which supplier cost bases a tenant may use on third-party vehicles, and the one new vehicles start with. */
