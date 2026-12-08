@@ -124,6 +124,10 @@ export interface TenantConfig {
       reservationMode: "specificVehicle" | "vehicleClass" | "both";
       /** When on, roles without financials:view don't see booking/vehicle rates, totals or deposits. */
       hideBookingPricingWithoutFinancials: boolean;
+      /** How extensions and late returns are charged. Absent on older configs (= customRate). */
+      extraDaysPricing?: "customRate" | "dailyRatePlusLateFee";
+      /** dailyRatePlusLateFee: the late fee pre-filled on a late return; 0 = none. */
+      defaultLateFee?: number;
     };
     calendar: Toggle;
     payments: Toggle;

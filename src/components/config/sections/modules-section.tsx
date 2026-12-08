@@ -10,6 +10,7 @@ import { LinesTextarea } from "../lines-textarea";
 import type { SectionProps } from "../types";
 
 type ReservationMode = TenantConfig["modules"]["rentals"]["reservationMode"];
+type ExtraDaysPricing = NonNullable<TenantConfig["modules"]["rentals"]["extraDaysPricing"]>;
 
 const SUPPLIER_COST_BASIS_LABELS: Record<SupplierCostBasis, { label: string; hint: string }> = {
   DAILY: { label: "Daily", hint: "Amount × billable days on each booking" },
@@ -181,6 +182,37 @@ function ModuleSettings({ moduleKey, config, update, issue, meta }: SectionProps
               checked={m.rentals.hideBookingPricingWithoutFinancials ?? false}
               onCheckedChange={(v) => update((d) => { d.modules.rentals.hideBookingPricingWithoutFinancials = v; })}
             />
+            <Field
+              label="Extra days pricing"
+              htmlFor="rentals-extraDaysPricing"
+              hint="How days added after booking are charged: when staff extend an active rental, or a vehicle comes back after its return date."
+              error={issue("modules.rentals.extraDaysPricing")}
+            >
+              <Select
+                value={m.rentals.extraDaysPricing ?? "customRate"}
+                onValueChange={(v) => update((d) => { d.modules.rentals.extraDaysPricing = v as ExtraDaysPricing; })}
+              >
+                <SelectTrigger id="rentals-extraDaysPricing" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="customRate">Custom rate (staff choose a rate for the extra days)</SelectItem>
+                  <SelectItem value="dailyRatePlusLateFee">Daily rate + optional late fee</SelectItem>
+                </SelectContent>
+              </Select>
+            </Field>
+            {m.rentals.extraDaysPricing === "dailyRatePlusLateFee" && (
+              <NumberField
+                id="rentals-defaultLateFee"
+                label="Default late fee"
+                suffix={config.locale.currency}
+                min={0}
+                hint="Pre-filled as a one-off fee when a vehicle comes back late. Staff can change or clear it. 0 = no fee by default."
+                value={m.rentals.defaultLateFee ?? 0}
+                onChange={(v) => update((d) => { d.modules.rentals.defaultLateFee = v; })}
+                error={issue("modules.rentals.defaultLateFee")}
+              />
+            )}
           </div>
         </>,
       );
