@@ -22,6 +22,23 @@ export type ResidentType = "local" | "tourist";
 /** How a third-party vehicle's supplier charges the tenant (per rented day, monthly lease, flat per booking). */
 export type SupplierCostBasis = "DAILY" | "MONTHLY" | "FIXED";
 export const SUPPLIER_COST_BASES: SupplierCostBasis[] = ["DAILY", "MONTHLY", "FIXED"];
+export type RenterFilter =
+  | "nationality"
+  | "active"
+  | "inactive"
+  | "currentlyHired"
+  | "repeatClients"
+  | "outstandingBalance"
+  | "depositHeld";
+export const RENTER_FILTERS: RenterFilter[] = [
+  "nationality",
+  "active",
+  "inactive",
+  "currentlyHired",
+  "repeatClients",
+  "outstandingBalance",
+  "depositHeld",
+];
 export type TenantStatus = "provisioning" | "active" | "suspended" | "archived";
 
 interface Toggle {
@@ -110,7 +127,12 @@ export interface TenantConfig {
       supplierCostDefaultBasis?: SupplierCostBasis;
       rateOnVehicle: boolean;
     };
-    renters: Toggle;
+    renters: Toggle & {
+      /** When on (default): staff can search client profiles. Absent on older configs (= true). */
+      search?: boolean;
+      /** Which filters are shown on the Renters page. Absent on older configs (= all). */
+      filters?: RenterFilter[];
+    };
     rentals: Toggle & {
       inspectionPoints: string[];
       requirePickupInspection: boolean;
