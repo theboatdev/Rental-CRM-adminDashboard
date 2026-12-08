@@ -171,6 +171,10 @@ export interface ReturnReceiptSettings {
   showCustomFields: boolean;
   showSignatures: boolean;
   footer: string;
+  /** The business's Google review page, linked at the end of the receipt. Null = none. Absent on older configs. */
+  googleReviewUrl?: string | null;
+  /** The request printed above the review link. Absent on older configs (= the default). */
+  googleReviewText?: string;
   paperSize: "A4" | "LETTER";
 }
 

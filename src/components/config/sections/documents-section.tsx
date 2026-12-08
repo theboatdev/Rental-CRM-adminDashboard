@@ -21,7 +21,7 @@ type PlaceholderText = "returnStatement" | "footer";
 
 const INCLUDED: Array<{ key: keyof ReturnReceiptSettings & `show${string}`; label: string; description: string }> = [
   { key: "showInspections", label: "Inspections", description: "Pickup and return: when, by whom, the odometer, the checked points and notes." },
-  { key: "showInspectionPhotos", label: "Inspection photos", description: "A photo per checked point. Makes the PDF larger." },
+  { key: "showInspectionPhotos", label: "Inspection photos", description: "A photo per checked point on the invoice. Turn off to leave photos out (the inspections still list what was checked)." },
   { key: "showPayments", label: "Payments", description: "Each payment of the rental, for members who may see the ledger. Totals always show." },
   { key: "showCustomFields", label: "Rental details", description: "The rental's custom fields and notes." },
   { key: "showSignatures", label: "Signature lines", description: "For the renter and the business." },
@@ -201,6 +201,34 @@ export function DocumentsSection({ config, update, issue, meta }: SectionProps) 
               </div>
             </section>
 
+            <section className="space-y-3">
+              <h4 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Google review</h4>
+              <p className="text-xs text-muted-foreground">
+                Asks the renter for a review at the end of the receipt, with a link to this business&apos;s Google review page (clickable in the PDF).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  id="receipt-googleReviewUrl"
+                  label="Review link"
+                  type="url"
+                  placeholder="https://g.page/r/…/review"
+                  hint="From Google Business Profile → Ask for reviews. Leave empty for no review link."
+                  value={receipt.googleReviewUrl ?? ""}
+                  onChange={(v) => edit((s) => { s.googleReviewUrl = v.trim() === "" ? null : v.trim(); })}
+                  error={issue(`${path}.googleReviewUrl`)}
+                />
+                {receipt.googleReviewUrl && (
+                  <TextField
+                    id="receipt-googleReviewText"
+                    label="Message above the link"
+                    value={receipt.googleReviewText ?? DEFAULT_REVIEW_TEXT}
+                    onChange={(v) => edit((s) => { s.googleReviewText = v; })}
+                    error={issue(`${path}.googleReviewText`)}
+                  />
+                )}
+              </div>
+            </section>
+
             <ReceiptPreview config={config} />
           </>
         )}
@@ -208,6 +236,9 @@ export function DocumentsSection({ config, update, issue, meta }: SectionProps) 
     </div>
   );
 }
+
+/** The backend's default review request (RETURN_RECEIPT_DEFAULTS.googleReviewText). */
+const DEFAULT_REVIEW_TEXT = "Enjoyed your rental? Please leave us a Google review.";
 
 /** Renders the receipt of a sample rental with the draft config, and shows it in a dialog. */
 function ReceiptPreview({ config }: { config: TenantConfig }) {
