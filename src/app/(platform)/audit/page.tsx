@@ -24,6 +24,8 @@ const actionLabels: Record<AuditAction, string> = {
   "invitation.revoked": "Invitation revoked",
   "integration.whatsapp_updated": "WhatsApp connected",
   "integration.whatsapp_removed": "WhatsApp disconnected",
+  "integration.smtp_updated": "SMTP connected",
+  "integration.smtp_removed": "SMTP disconnected",
 };
 
 export default function AuditPage() {

@@ -26,6 +26,16 @@ export async function previewReturnReceiptAction(payload: ConfigPayload): Promis
   }
 }
 
+/** The booking invoice of a sample booking under a draft config, as base64 PDF bytes. */
+export async function previewBookingInvoiceAction(payload: ConfigPayload): Promise<ActionResult<PdfFile>> {
+  await requireSuperAdmin();
+  try {
+    return { ok: true, data: await platformApi().previewBookingInvoice(payload) };
+  } catch (error) {
+    return toActionError(error);
+  }
+}
+
 /** Asks the backend to validate a draft or an uploaded file and diff it against the active version. */
 export async function validateConfigAction(input: {
   tenantId: string;

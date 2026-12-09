@@ -71,6 +71,7 @@ export const httpPlatformApi: PlatformApi = {
   getActiveConfig: (tenantId) => request("GET", `${tenantPath(tenantId)}/config`),
   validateConfig: (tenantId, payload) => request("POST", `${tenantPath(tenantId)}/config/validate`, payload),
   previewReturnReceipt: (payload) => requestPdf("POST", "/documents/return-receipt/preview", payload),
+  previewBookingInvoice: (payload) => requestPdf("POST", "/documents/booking-invoice/preview", payload),
   publishConfig: (tenantId, input) => request("POST", `${tenantPath(tenantId)}/config`, input),
   restoreConfigVersion: (tenantId, version, baseVersion) =>
     request("POST", `${tenantPath(tenantId)}/config/versions/${version}/restore`, { baseVersion }),
@@ -93,4 +94,8 @@ export const httpPlatformApi: PlatformApi = {
   getWhatsAppConnection: (tenantId) => request("GET", `${tenantPath(tenantId)}/integrations/whatsapp`),
   setWhatsAppConnection: (tenantId, input) => request("PUT", `${tenantPath(tenantId)}/integrations/whatsapp`, input),
   removeWhatsAppConnection: (tenantId) => request("DELETE", `${tenantPath(tenantId)}/integrations/whatsapp`),
+  getSmtpConnection: (tenantId) => request("GET", `${tenantPath(tenantId)}/integrations/smtp`),
+  setSmtpConnection: (tenantId, input) => request("PUT", `${tenantPath(tenantId)}/integrations/smtp`, input),
+  removeSmtpConnection: (tenantId) => request("DELETE", `${tenantPath(tenantId)}/integrations/smtp`),
+  testSmtpConnection: (tenantId, to) => request("POST", `${tenantPath(tenantId)}/integrations/smtp/test`, { to }),
 };

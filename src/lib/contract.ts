@@ -153,7 +153,8 @@ export interface TenantConfig {
   };
   fields: Record<FieldSection, { builtIn: Record<string, BuiltInFieldSettings>; custom: CustomField[] }>;
   /** The PDFs the tenant app issues. */
-  documents: { returnReceipt: ReturnReceiptSettings };
+  /** `bookingInvoice` is absent on configs published before it existed (= its defaults). */
+  documents: { returnReceipt: ReturnReceiptSettings; bookingInvoice?: BookingInvoiceSettings };
   limits: { maxVehicles: number; maxUsers: number; storageGb: number };
 }
 
@@ -175,6 +176,22 @@ export interface ReturnReceiptSettings {
   googleReviewUrl?: string | null;
   /** The request printed above the review link. Absent on older configs (= the default). */
   googleReviewText?: string;
+  paperSize: "A4" | "LETTER";
+}
+
+/**
+ * `documents.bookingInvoice`: the PDF a new booking is emailed to the renter as,
+ * with the full booking amount and what's left to pay (never the plate).
+ */
+export interface BookingInvoiceSettings {
+  /** Email it when staff place a booking. Needs the renter's email and the tenant's SMTP connection. */
+  autoEmail: boolean;
+  title: string;
+  issuerDetails: string[];
+  /** These three may use the placeholders in `PlatformMeta.documentPlaceholders.bookingInvoice`. */
+  emailSubject: string;
+  emailBody: string;
+  footer: string;
   paperSize: "A4" | "LETTER";
 }
 
@@ -239,7 +256,7 @@ export interface PlatformMeta {
   permissions: PermissionMeta[];
   systemRoles: SystemRole[];
   /** The `{placeholders}` each document's texts can use. */
-  documentPlaceholders: { returnReceipt: Array<{ key: string; description: string }> };
+  documentPlaceholders: { returnReceipt: Array<{ key: string; description: string }>; bookingInvoice?: Array<{ key: string; description: string }> };
 }
 
 export interface ConfigIssue {
