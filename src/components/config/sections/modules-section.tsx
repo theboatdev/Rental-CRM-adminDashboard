@@ -3,7 +3,7 @@
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { SUPPLIER_COST_BASES, VEHICLE_FILTERS, type ModuleKey, type SupplierCostBasis, type TenantConfig, type VehicleFilter } from "@/lib/contract";
+import { RENTER_FILTERS, SUPPLIER_COST_BASES, VEHICLE_FILTERS, type ModuleKey, type RenterFilter, type SupplierCostBasis, type TenantConfig, type VehicleFilter } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { Field, NumberField, SwitchField, TextField } from "../field";
 import { LinesTextarea } from "../lines-textarea";
@@ -11,6 +11,16 @@ import type { SectionProps } from "../types";
 
 type ReservationMode = TenantConfig["modules"]["rentals"]["reservationMode"];
 type ExtraDaysPricing = NonNullable<TenantConfig["modules"]["rentals"]["extraDaysPricing"]>;
+
+const RENTER_FILTER_LABELS: Record<RenterFilter, { label: string; hint: string }> = {
+  nationality: { label: "Nationality", hint: "Filter clients by country or nationality" },
+  active: { label: "Active", hint: "Clients with an active or reserved rental" },
+  inactive: { label: "Inactive", hint: "Clients with no active or reserved rentals" },
+  currentlyHired: { label: "Currently hired", hint: "Clients with a vehicle currently out on rent" },
+  repeatClients: { label: "Repeat clients", hint: "Clients who hired more than once" },
+  outstandingBalance: { label: "Outstanding balance", hint: "Clients with unpaid rental or deposit balances" },
+  depositHeld: { label: "Deposit held", hint: "Clients with an unrefunded vehicle deposit" },
+};
 
 const SUPPLIER_COST_BASIS_LABELS: Record<SupplierCostBasis, { label: string; hint: string }> = {
   DAILY: { label: "Daily", hint: "Amount × billable days on each booking" },
@@ -117,6 +127,19 @@ function ModuleSettings({ moduleKey, config, update, issue, meta }: SectionProps
             onCheckedChange={(v) => update((d) => { d.modules.vehicles.rateOnVehicle = v; })}
           />
           <FleetFilterSettings config={config} update={update} issue={issue} />
+        </>,
+      );
+    case "renters":
+      return wrap(
+        <>
+          <SwitchField
+            id="renters-search"
+            label="Client search bar"
+            description="Show a search box on the Client Profiles page to search by name, phone, ID, or email."
+            checked={m.renters.search ?? true}
+            onCheckedChange={(v) => update((d) => { d.modules.renters.search = v; })}
+          />
+          <RenterFilterSettings config={config} update={update} issue={issue} />
         </>,
       );
     case "rentals":
@@ -393,6 +416,50 @@ function FleetFilterSettings({ config, update, issue }: Pick<SectionProps, "conf
         )}
       </Field>
     </>
+  );
+}
+
+/** Which filters are enabled on the Client Profiles page for this tenant. */
+function RenterFilterSettings({ config, update, issue }: Pick<SectionProps, "config" | "update" | "issue">) {
+  const filters = config.modules.renters.filters ?? RENTER_FILTERS;
+
+  const toggleFilter = (filter: RenterFilter) =>
+    update((d) => {
+      const current = d.modules.renters.filters ?? [...RENTER_FILTERS];
+      const next = current.includes(filter) ? current.filter((f) => f !== filter) : [...current, filter];
+      d.modules.renters.filters = RENTER_FILTERS.filter((f) => next.includes(f));
+    });
+
+  return (
+    <Field
+      label="Client profile filters"
+      htmlFor="renters-filters"
+      hint="Choose which filter options appear on the Client Profiles page for this tenant."
+      error={issue("modules.renters.filters")}
+      className="sm:col-span-2"
+    >
+      <div id="renters-filters" role="group" className="grid gap-2 sm:grid-cols-3">
+        {RENTER_FILTERS.map((filter) => {
+          const on = filters.includes(filter);
+          const { label, hint } = RENTER_FILTER_LABELS[filter];
+          return (
+            <button
+              key={filter}
+              type="button"
+              aria-pressed={on}
+              onClick={() => toggleFilter(filter)}
+              className={cn(
+                "rounded-md border px-3 py-2 text-left text-sm transition-colors",
+                on ? "border-primary bg-primary/5" : "bg-background text-muted-foreground hover:bg-muted/50",
+              )}
+            >
+              <span className="font-medium">{label}</span>
+              <span className="block text-xs text-muted-foreground">{hint}</span>
+            </button>
+          );
+        })}
+      </div>
+    </Field>
   );
 }
 

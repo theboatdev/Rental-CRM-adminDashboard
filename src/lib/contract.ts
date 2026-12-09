@@ -25,6 +25,24 @@ export const SUPPLIER_COST_BASES: SupplierCostBasis[] = ["DAILY", "MONTHLY", "FI
 /** Built-in filters of the tenant app's fleet tab, in their default order. */
 export type VehicleFilter = "status" | "transmission" | "fuelType" | "ownership" | "make" | "documentAlerts";
 export const VEHICLE_FILTERS: VehicleFilter[] = ["status", "transmission", "fuelType", "ownership", "make", "documentAlerts"];
+/** Filters of the tenant app's Renters (client profiles) page, in their default order. */
+export type RenterFilter =
+  | "nationality"
+  | "active"
+  | "inactive"
+  | "currentlyHired"
+  | "repeatClients"
+  | "outstandingBalance"
+  | "depositHeld";
+export const RENTER_FILTERS: RenterFilter[] = [
+  "nationality",
+  "active",
+  "inactive",
+  "currentlyHired",
+  "repeatClients",
+  "outstandingBalance",
+  "depositHeld",
+];
 export type TenantStatus = "provisioning" | "active" | "suspended" | "archived";
 
 interface Toggle {
@@ -115,7 +133,12 @@ export interface TenantConfig {
       /** The fleet tab's filters. Absent on older configs (= every built-in filter, no custom ones). */
       filters?: { builtIn: VehicleFilter[]; customFields: string[] };
     };
-    renters: Toggle;
+    renters: Toggle & {
+      /** When on (default): staff can search client profiles. Absent on older configs (= true). */
+      search?: boolean;
+      /** Which filters are shown on the Renters page. Absent on older configs (= all). */
+      filters?: RenterFilter[];
+    };
     rentals: Toggle & {
       inspectionPoints: string[];
       requirePickupInspection: boolean;
