@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { RENTER_FILTERS, SUPPLIER_COST_BASES, VEHICLE_FILTERS, type ModuleKey, type RenterFilter, type SupplierCostBasis, type TenantConfig, type VehicleFilter } from "@/lib/contract";
+import { RENTER_FILTERS, SUPPLIER_COST_BASES, VEHICLE_FILTERS, type ModuleKey, type PlatformMeta, type RenterFilter, type SupplierCostBasis, type TenantConfig, type VehicleFilter } from "@/lib/contract";
 import { cn } from "@/lib/utils";
 import { Field, NumberField, SwitchField, TextField } from "../field";
 import { LinesTextarea } from "../lines-textarea";
@@ -37,15 +40,33 @@ const VEHICLE_FILTER_LABELS: Record<VehicleFilter, { label: string; hint: string
   documentAlerts: { label: "Document alerts", hint: "Expired or expiring documents. Needs vehicle document types" },
 };
 
+/** How the module list is grouped: by what the modules are for. Modules the backend adds later fall into "Add-ons". */
+const MODULE_GROUPS: Array<{ title: string; keys: ModuleKey[] }> = [
+  { title: "Daily operations", keys: ["dashboard", "vehicles", "renters", "rentals", "calendar"] },
+  { title: "Money", keys: ["payments", "costs", "suppliers"] },
+  { title: "Add-ons", keys: ["fuelLogs", "whatsappDigest", "guestPortal"] },
+];
+
 export function ModulesSection(props: SectionProps) {
-  const { config, update, issue, meta } = props;
-  const labelOf = (key: ModuleKey) => meta.modules.find((m) => m.key === key)?.label ?? key;
+  const { config, update, issueCount, meta } = props;
+  const byKey = new Map(meta.modules.map((m) => [m.key, m]));
+  const grouped = new Set(MODULE_GROUPS.flatMap((g) => g.keys));
+  const groups = MODULE_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => byKey.has(k)) }));
+  const others = meta.modules.filter((m) => !grouped.has(m.key)).map((m) => m.key);
+  if (others.length) groups[groups.length - 1].keys.push(...others);
+
+  // Open the first module with a problem, so a failed publish lands on it.
+  const [selected, setSelected] = useState<ModuleKey>(
+    () => meta.modules.find((m) => issueCount(`modules.${m.key}`) > 0)?.key ?? meta.modules[0]?.key ?? "dashboard",
+  );
+  const labelOf = (key: ModuleKey) => byKey.get(key)?.label ?? key;
+  const onCount = meta.modules.filter((m) => config.modules[m.key].enabled).length;
 
   const toggle = (key: ModuleKey, enabled: boolean) =>
     update((d) => {
       d.modules[key].enabled = enabled;
       // Keep the config valid: an enabled tab module must be reachable from navigation.
-      const mod = meta.modules.find((m) => m.key === key);
+      const mod = byKey.get(key);
       if (enabled && mod?.tab && !d.navigation.some((item) => item.module === key)) {
         const item = { module: key, label: mod.label };
         // Suppliers sits between Rentals and Calendar when both are present.
@@ -59,260 +80,429 @@ export function ModulesSection(props: SectionProps) {
       }
     });
 
+  const mod = byKey.get(selected);
+
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        Disabled modules disappear from the tenant app and their API routes return 404. Permissions tied to a disabled
-        module are dropped from every role.
+    <div className="space-y-4">
+      <p className="max-w-prose text-sm text-muted-foreground">
+        {onCount} of {meta.modules.length} modules are on. A module that&apos;s off disappears from the tenant app, its API routes return 404, and
+        permissions tied to it are dropped from every role.
       </p>
-      {meta.modules.map((mod) => {
-        const key = mod.key;
-        const enabled = config.modules[key].enabled;
-        const error = issue(`modules.${key}.enabled`);
-        return (
-          <div key={key} className={cn("rounded-lg border p-4", !enabled && "bg-muted/30", error && "border-destructive/50")}>
-            <div className="flex items-start justify-between gap-4">
-              <div className="space-y-0.5">
-                <Label htmlFor={`module-${key}`} className="text-sm font-medium">
-                  {mod.label}
-                  {!mod.tab && <span className="ml-2 text-xs font-normal text-muted-foreground">(no tab)</span>}
-                </Label>
-                <p className="text-xs text-muted-foreground">{mod.description}</p>
-                {mod.requires.length > 0 && (
-                  <p className="text-xs text-muted-foreground">Requires {mod.requires.map(labelOf).join(", ")}</p>
-                )}
-                {error && <p className="text-xs text-destructive">{error}</p>}
-              </div>
-              <Switch id={`module-${key}`} checked={enabled} onCheckedChange={(checked) => toggle(key, checked)} />
+
+      <div className="grid gap-6 md:grid-cols-[15rem_1fr]">
+        <nav aria-label="Modules" className="space-y-4 md:sticky md:top-4 md:self-start">
+          {groups.map((group) => (
+            <div key={group.title} className="space-y-1">
+              <p className="px-2 text-xs font-medium text-muted-foreground">{group.title}</p>
+              <ul className="space-y-0.5">
+                {group.keys.map((key) => {
+                  const enabled = config.modules[key].enabled;
+                  const issues = issueCount(`modules.${key}`);
+                  const current = key === selected;
+                  return (
+                    <li key={key}>
+                      <button
+                        type="button"
+                        onClick={() => setSelected(key)}
+                        aria-current={current ? "true" : undefined}
+                        className={cn(
+                          "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                          current ? "bg-secondary font-medium text-secondary-foreground" : "text-foreground hover:bg-muted/60",
+                        )}
+                      >
+                        <span aria-hidden className={cn("size-2 shrink-0 rounded-full", enabled ? "bg-emerald-500" : "border border-muted-foreground/50")} />
+                        <span className={cn("min-w-0 flex-1 truncate", !enabled && !current && "text-muted-foreground")}>{labelOf(key)}</span>
+                        <span className="sr-only">{enabled ? "on" : "off"}</span>
+                        {issues > 0 && (
+                          <Badge variant="destructive" className="h-4 min-w-4 px-1 text-[10px]" aria-label={`${issues} problem${issues === 1 ? "" : "s"}`}>
+                            {issues}
+                          </Badge>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-            {enabled && <ModuleSettings moduleKey={key} {...props} />}
-          </div>
-        );
-      })}
+          ))}
+        </nav>
+
+        {mod && <ModuleDetail key={mod.key} mod={mod} onToggle={(on) => toggle(mod.key, on)} onSelect={setSelected} labelOf={labelOf} {...props} />}
+      </div>
     </div>
   );
 }
 
-function ModuleSettings({ moduleKey, config, update, issue, meta }: SectionProps & { moduleKey: ModuleKey }) {
+/** The selected module: what it is, what it depends on, its switch, and its settings in groups. */
+function ModuleDetail({
+  mod,
+  onToggle,
+  onSelect,
+  labelOf,
+  ...props
+}: SectionProps & {
+  mod: PlatformMeta["modules"][number];
+  onToggle: (on: boolean) => void;
+  onSelect: (key: ModuleKey) => void;
+  labelOf: (key: ModuleKey) => string;
+}) {
+  const { config, meta, issue } = props;
+  const enabled = config.modules[mod.key].enabled;
+  const error = issue(`modules.${mod.key}.enabled`);
+  const missing = mod.requires.filter((key) => !config.modules[key].enabled);
+  const dependents = meta.modules.filter((m) => m.requires.includes(mod.key)).map((m) => m.key);
+  const groups = moduleSettings(mod.key, props);
+
+  const moduleLinks = (keys: ModuleKey[]) =>
+    keys.map((key, i) => (
+      <span key={key}>
+        {i > 0 && ", "}
+        <button type="button" onClick={() => onSelect(key)} className="font-medium text-foreground underline-offset-2 hover:underline">
+          {labelOf(key)}
+        </button>
+      </span>
+    ));
+
+  return (
+    <section aria-labelledby="module-title" className={cn("min-w-0 rounded-lg border", error && "border-destructive/50")}>
+      <header className="flex items-start justify-between gap-4 p-4">
+        <div className="min-w-0 space-y-1">
+          <h3 id="module-title" className="text-base font-semibold">
+            {mod.label}
+          </h3>
+          <p className="max-w-prose text-sm text-muted-foreground">{mod.description}</p>
+          <p className="text-xs text-muted-foreground">{mod.tab ? "Has its own tab in the tenant app's menu." : "Works inside other screens; no menu tab of its own."}</p>
+          {mod.requires.length > 0 && <p className="text-xs text-muted-foreground">Needs {moduleLinks(mod.requires)}.</p>}
+          {dependents.length > 0 && <p className="text-xs text-muted-foreground">Needed by {moduleLinks(dependents)}.</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+          <Label htmlFor={`module-${mod.key}`} className="text-sm text-muted-foreground">
+            {enabled ? "On" : "Off"}
+          </Label>
+          <Switch id={`module-${mod.key}`} checked={enabled} onCheckedChange={onToggle} />
+        </div>
+      </header>
+
+      {(error || (enabled && missing.length > 0)) && (
+        <div className="space-y-1 px-4 pb-3">
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          {enabled && missing.length > 0 && (
+            <p className="text-sm text-amber-700 dark:text-amber-500">Turn on {moduleLinks(missing)} too, or this config won&apos;t publish.</p>
+          )}
+        </div>
+      )}
+
+      <Separator />
+
+      <div className="p-4">
+        {!enabled ? (
+          <p className="text-sm text-muted-foreground">
+            Off. {groups.length > 0 ? "Turn it on to change its settings." : "It has no settings."}
+            {dependents.some((key) => config.modules[key].enabled) && (
+              <> Turn off {moduleLinks(dependents.filter((key) => config.modules[key].enabled))} first, or this config won&apos;t publish.</>
+            )}
+          </p>
+        ) : groups.length === 0 ? (
+          <p className="text-sm text-muted-foreground">On. This module has no settings.</p>
+        ) : (
+          <div className="divide-y">
+            {groups.map((group) => (
+              <div key={group.title} className="grid gap-4 py-5 first:pt-0 last:pb-0 lg:grid-cols-[13rem_1fr] lg:gap-8">
+                <div className="space-y-1">
+                  <h4 className="text-sm font-medium">{group.title}</h4>
+                  {group.description && <p className="text-xs text-muted-foreground">{group.description}</p>}
+                </div>
+                <div className="grid min-w-0 gap-5">{group.content}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+type SettingsGroup = { title: string; description?: string; content: React.ReactNode };
+
+/** A module's settings, in named groups. Modules without settings have none. */
+function moduleSettings(moduleKey: ModuleKey, { config, update, issue, meta }: SectionProps): SettingsGroup[] {
   const m = config.modules;
-  const wrap = (children: React.ReactNode) => <div className="mt-4 grid gap-4 border-t pt-4 sm:grid-cols-2">{children}</div>;
 
   switch (moduleKey) {
     case "vehicles":
-      return wrap(
-        <>
-          <NumberField
-            id="vehicles-serviceIntervalKm"
-            label="Service interval"
-            suffix="km"
-            min={1}
-            hint="Drives the service-due warning on the dashboard."
-            value={m.vehicles.serviceIntervalKm}
-            onChange={(v) => update((d) => { d.modules.vehicles.serviceIntervalKm = v; })}
-            error={issue("modules.vehicles.serviceIntervalKm")}
-          />
-          <SwitchField
-            id="vehicles-thirdPartyVehicles"
-            label="Third-party vehicle tracking"
-            description="Marks vehicles as owned or supplier-sourced, records what the tenant pays the supplier (daily, monthly or fixed), adds the supplier cost to those bookings and finance, and breaks profit into gross and net."
-            checked={m.vehicles.thirdPartyVehicles ?? false}
-            onCheckedChange={(v) => update((d) => { d.modules.vehicles.thirdPartyVehicles = v; })}
-          />
-          {m.vehicles.thirdPartyVehicles && <SupplierCostSettings config={config} update={update} issue={issue} />}
-          <SwitchField
-            id="vehicles-rateOnVehicle"
-            label="Require daily rate on vehicle"
-            description="Off: staff enter the rate when making a booking instead of storing it on the vehicle."
-            checked={m.vehicles.rateOnVehicle ?? true}
-            onCheckedChange={(v) => update((d) => { d.modules.vehicles.rateOnVehicle = v; })}
-          />
-          <FleetFilterSettings config={config} update={update} issue={issue} />
-        </>,
-      );
-    case "renters":
-      return wrap(
-        <>
-          <SwitchField
-            id="renters-search"
-            label="Client search bar"
-            description="Show a search box on the Client Profiles page to search by name, phone, ID, or email."
-            checked={m.renters.search ?? true}
-            onCheckedChange={(v) => update((d) => { d.modules.renters.search = v; })}
-          />
-          <RenterFilterSettings config={config} update={update} issue={issue} />
-        </>,
-      );
-    case "rentals":
-      return wrap(
-        <>
-          <Field
-            label="Inspection photo points"
-            htmlFor="rentals-inspectionPoints"
-            hint="One per line, captured at pickup and drop."
-            error={
-              issue("modules.rentals.inspectionPoints") ??
-              firstIssueUnder(issue, "modules.rentals.inspectionPoints", m.rentals.inspectionPoints.length)
-            }
-            className="sm:row-span-2"
-          >
-            <LinesTextarea
-              id="rentals-inspectionPoints"
-              rows={6}
-              value={m.rentals.inspectionPoints}
-              onChange={(v) => update((d) => { d.modules.rentals.inspectionPoints = v; })}
-              invalid={!!issue("modules.rentals.inspectionPoints")}
+      return [
+        {
+          title: "Maintenance",
+          content: (
+            <NumberField
+              id="vehicles-serviceIntervalKm"
+              label="Service interval"
+              suffix="km"
+              min={1}
+              hint="Drives the service-due warning on the dashboard."
+              value={m.vehicles.serviceIntervalKm}
+              onChange={(v) => update((d) => { d.modules.vehicles.serviceIntervalKm = v; })}
+              error={issue("modules.vehicles.serviceIntervalKm")}
             />
-          </Field>
-          <div className="space-y-4">
+          ),
+        },
+        {
+          title: "Pricing",
+          content: (
             <SwitchField
-              id="rentals-requirePickupInspection"
-              label="Require pickup inspection"
-              description="Block handover until every point has a photo."
-              checked={m.rentals.requirePickupInspection}
-              onCheckedChange={(v) => update((d) => { d.modules.rentals.requirePickupInspection = v; })}
+              id="vehicles-rateOnVehicle"
+              label="Require daily rate on vehicle"
+              description="Off: staff enter the rate when making a booking instead of storing it on the vehicle."
+              checked={m.vehicles.rateOnVehicle ?? true}
+              onCheckedChange={(v) => update((d) => { d.modules.vehicles.rateOnVehicle = v; })}
             />
-            <SwitchField
-              id="rentals-requireDropInspection"
-              label="Require drop inspection"
-              description="Block closing a rental until return photos are in."
-              checked={m.rentals.requireDropInspection}
-              onCheckedChange={(v) => update((d) => { d.modules.rentals.requireDropInspection = v; })}
-            />
-            <Field
-              label="Reservation mode"
-              htmlFor="rentals-reservationMode"
-              hint="Specific plate keeps today’s flow. Make &amp; model lets staff hold a class and assign a registration later."
-              error={issue("modules.rentals.reservationMode")}
-            >
-              <Select
-                value={m.rentals.reservationMode ?? "specificVehicle"}
-                onValueChange={(v) => update((d) => { d.modules.rentals.reservationMode = v as ReservationMode; })}
-              >
-                <SelectTrigger id="rentals-reservationMode" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="specificVehicle">Specific vehicle (registration required)</SelectItem>
-                  <SelectItem value="vehicleClass">Make &amp; model (assign plate later)</SelectItem>
-                  <SelectItem value="both">Both (staff choose per booking)</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            <SwitchField
-              id="rentals-hideBookingPricingWithoutFinancials"
-              label="Hide booking prices from Staff"
-              description="Staff can still manage bookings and record payments, but won’t see rates, totals, deposits, supplier costs, or amounts owed. Owners and accountants keep full access."
-              checked={m.rentals.hideBookingPricingWithoutFinancials ?? false}
-              onCheckedChange={(v) => update((d) => { d.modules.rentals.hideBookingPricingWithoutFinancials = v; })}
-            />
-            <Field
-              label="Extra days pricing"
-              htmlFor="rentals-extraDaysPricing"
-              hint="How days added after booking are charged: when staff extend an active rental, or a vehicle comes back after its return date."
-              error={issue("modules.rentals.extraDaysPricing")}
-            >
-              <Select
-                value={m.rentals.extraDaysPricing ?? "customRate"}
-                onValueChange={(v) => update((d) => { d.modules.rentals.extraDaysPricing = v as ExtraDaysPricing; })}
-              >
-                <SelectTrigger id="rentals-extraDaysPricing" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="customRate">Custom rate (staff choose a rate for the extra days)</SelectItem>
-                  <SelectItem value="dailyRatePlusLateFee">Daily rate + optional late fee</SelectItem>
-                </SelectContent>
-              </Select>
-            </Field>
-            {m.rentals.extraDaysPricing === "dailyRatePlusLateFee" && (
-              <NumberField
-                id="rentals-defaultLateFee"
-                label="Default late fee"
-                suffix={config.locale.currency}
-                min={0}
-                hint="Pre-filled as a one-off fee when a vehicle comes back late. Staff can change or clear it. 0 = no fee by default."
-                value={m.rentals.defaultLateFee ?? 0}
-                onChange={(v) => update((d) => { d.modules.rentals.defaultLateFee = v; })}
-                error={issue("modules.rentals.defaultLateFee")}
-              />
-            )}
-          </div>
-        </>,
-      );
-    case "costs":
-      return wrap(
-        <SwitchField
-          id="costs-requireBillUpload"
-          label="Require a bill upload"
-          description="Cost entries need an attached invoice or receipt."
-          checked={m.costs.requireBillUpload}
-          onCheckedChange={(v) => update((d) => { d.modules.costs.requireBillUpload = v; })}
-        />,
-      );
-    case "whatsappDigest":
-      return wrap(
-        <>
-          <TextField
-            id="whatsapp-cron"
-            label="Schedule (cron)"
-            mono
-            hint={`Runs in ${config.locale.timezone}. 0 8 * * 1 = Mondays 08:00.`}
-            value={m.whatsappDigest.cron}
-            onChange={(v) => update((d) => { d.modules.whatsappDigest.cron = v; })}
-            error={issue("modules.whatsappDigest.cron")}
-          />
-          <Field
-            label="Recipients"
-            htmlFor="whatsapp-recipients"
-            hint="One number per line in international format. API credentials are stored as tenant secrets, not here."
-            error={issue("modules.whatsappDigest.recipients") ?? firstIssueUnder(issue, "modules.whatsappDigest.recipients", m.whatsappDigest.recipients.length)}
-          >
-            <LinesTextarea
-              id="whatsapp-recipients"
-              rows={3}
-              placeholder="+94770000000"
-              value={m.whatsappDigest.recipients}
-              onChange={(v) => update((d) => { d.modules.whatsappDigest.recipients = v; })}
-            />
-          </Field>
-        </>,
-      );
-    case "guestPortal":
-      return wrap(
-        <>
-          <div className="space-y-2">
-            <p className="text-sm font-medium">Who can self-register</p>
-            {meta.residentTypes.map((type) => (
+          ),
+        },
+        {
+          title: "Third-party vehicles",
+          description: "Vehicles rented in from suppliers, and what the tenant pays for them.",
+          content: (
+            <>
               <SwitchField
-                key={type}
-                id={`guestPortal-${type}`}
-                label={type === "local" ? "Local residents" : "Tourists"}
-                checked={m.guestPortal.residentTypes.includes(type)}
-                onCheckedChange={(on) =>
-                  update((d) => {
-                    const types = new Set(d.modules.guestPortal.residentTypes);
-                    if (on) types.add(type);
-                    else types.delete(type);
-                    d.modules.guestPortal.residentTypes = meta.residentTypes.filter((t) => types.has(t));
-                  })
-                }
+                id="vehicles-thirdPartyVehicles"
+                label="Third-party vehicle tracking"
+                description="Marks vehicles as owned or supplier-sourced, records what the tenant pays the supplier (daily, monthly or fixed), adds the supplier cost to those bookings and finance, and breaks profit into gross and net."
+                checked={m.vehicles.thirdPartyVehicles ?? false}
+                onCheckedChange={(v) => update((d) => { d.modules.vehicles.thirdPartyVehicles = v; })}
               />
-            ))}
-            {issue("modules.guestPortal.residentTypes") && (
-              <p className="text-xs text-destructive">{issue("modules.guestPortal.residentTypes")}</p>
-            )}
-          </div>
-          <SwitchField
-            id="guestPortal-requireDocumentUpload"
-            label="Require document photos"
-            description="Guests attach ID and licence scans when registering."
-            checked={m.guestPortal.requireDocumentUpload}
-            onCheckedChange={(v) => update((d) => { d.modules.guestPortal.requireDocumentUpload = v; })}
-          />
-        </>,
-      );
+              {m.vehicles.thirdPartyVehicles && <SupplierCostSettings config={config} update={update} issue={issue} />}
+            </>
+          ),
+        },
+        {
+          title: "Fleet filters",
+          description: "What staff can filter the fleet tab by.",
+          content: <FleetFilterSettings config={config} update={update} issue={issue} />,
+        },
+      ];
+    case "renters":
+      return [
+        {
+          title: "Client list",
+          description: "How staff find clients on the Client Profiles page.",
+          content: (
+            <>
+              <SwitchField
+                id="renters-search"
+                label="Client search bar"
+                description="Search by name, phone, ID or email."
+                checked={m.renters.search ?? true}
+                onCheckedChange={(v) => update((d) => { d.modules.renters.search = v; })}
+              />
+              <RenterFilterSettings config={config} update={update} issue={issue} />
+            </>
+          ),
+        },
+      ];
+    case "rentals":
+      return [
+        {
+          title: "Bookings",
+          content: (
+            <>
+              <Field
+                label="Reservation mode"
+                htmlFor="rentals-reservationMode"
+                hint="Specific plate keeps today’s flow. Make & model lets staff hold a class and assign a registration later."
+                error={issue("modules.rentals.reservationMode")}
+              >
+                <Select
+                  value={m.rentals.reservationMode ?? "specificVehicle"}
+                  onValueChange={(v) => update((d) => { d.modules.rentals.reservationMode = v as ReservationMode; })}
+                >
+                  <SelectTrigger id="rentals-reservationMode" className="w-full sm:max-w-md">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="specificVehicle">Specific vehicle (registration required)</SelectItem>
+                    <SelectItem value="vehicleClass">Make &amp; model (assign plate later)</SelectItem>
+                    <SelectItem value="both">Both (staff choose per booking)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <SwitchField
+                id="rentals-hideBookingPricingWithoutFinancials"
+                label="Hide booking prices from Staff"
+                description="Staff can still manage bookings and record payments, but won’t see rates, totals, deposits, supplier costs, or amounts owed. Owners and accountants keep full access."
+                checked={m.rentals.hideBookingPricingWithoutFinancials ?? false}
+                onCheckedChange={(v) => update((d) => { d.modules.rentals.hideBookingPricingWithoutFinancials = v; })}
+              />
+            </>
+          ),
+        },
+        {
+          title: "Inspections",
+          description: "Photos taken when a vehicle goes out and comes back.",
+          content: (
+            <>
+              <Field
+                label="Inspection photo points"
+                htmlFor="rentals-inspectionPoints"
+                hint="One per line, captured at pickup and drop."
+                error={
+                  issue("modules.rentals.inspectionPoints") ??
+                  firstIssueUnder(issue, "modules.rentals.inspectionPoints", m.rentals.inspectionPoints.length)
+                }
+              >
+                <LinesTextarea
+                  id="rentals-inspectionPoints"
+                  rows={6}
+                  value={m.rentals.inspectionPoints}
+                  onChange={(v) => update((d) => { d.modules.rentals.inspectionPoints = v; })}
+                  invalid={!!issue("modules.rentals.inspectionPoints")}
+                />
+              </Field>
+              <SwitchField
+                id="rentals-requirePickupInspection"
+                label="Require pickup inspection"
+                description="Block handover until every point has a photo."
+                checked={m.rentals.requirePickupInspection}
+                onCheckedChange={(v) => update((d) => { d.modules.rentals.requirePickupInspection = v; })}
+              />
+              <SwitchField
+                id="rentals-requireDropInspection"
+                label="Require drop inspection"
+                description="Block closing a rental until return photos are in."
+                checked={m.rentals.requireDropInspection}
+                onCheckedChange={(v) => update((d) => { d.modules.rentals.requireDropInspection = v; })}
+              />
+            </>
+          ),
+        },
+        {
+          title: "Extra days",
+          description: "Days added after booking: extensions and late returns.",
+          content: (
+            <>
+              <Field
+                label="Extra days pricing"
+                htmlFor="rentals-extraDaysPricing"
+                hint="Applies when staff extend an active rental, or a vehicle comes back after its return date."
+                error={issue("modules.rentals.extraDaysPricing")}
+              >
+                <Select
+                  value={m.rentals.extraDaysPricing ?? "customRate"}
+                  onValueChange={(v) => update((d) => { d.modules.rentals.extraDaysPricing = v as ExtraDaysPricing; })}
+                >
+                  <SelectTrigger id="rentals-extraDaysPricing" className="w-full sm:max-w-md">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="customRate">Custom rate (staff choose a rate for the extra days)</SelectItem>
+                    <SelectItem value="dailyRatePlusLateFee">Daily rate + optional late fee</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              {m.rentals.extraDaysPricing === "dailyRatePlusLateFee" && (
+                <NumberField
+                  id="rentals-defaultLateFee"
+                  label="Default late fee"
+                  suffix={config.locale.currency}
+                  min={0}
+                  hint="Pre-filled as a one-off fee when a vehicle comes back late. Staff can change or clear it. 0 = no fee by default."
+                  value={m.rentals.defaultLateFee ?? 0}
+                  onChange={(v) => update((d) => { d.modules.rentals.defaultLateFee = v; })}
+                  error={issue("modules.rentals.defaultLateFee")}
+                />
+              )}
+            </>
+          ),
+        },
+      ];
+    case "costs":
+      return [
+        {
+          title: "Bills",
+          content: (
+            <SwitchField
+              id="costs-requireBillUpload"
+              label="Require a bill upload"
+              description="Cost entries need an attached invoice or receipt."
+              checked={m.costs.requireBillUpload}
+              onCheckedChange={(v) => update((d) => { d.modules.costs.requireBillUpload = v; })}
+            />
+          ),
+        },
+      ];
+    case "whatsappDigest":
+      return [
+        {
+          title: "Delivery",
+          description: "When the digest goes out, and to whom. The WhatsApp connection is set on the tenant's page.",
+          content: (
+            <>
+              <TextField
+                id="whatsapp-cron"
+                label="Schedule (cron)"
+                mono
+                hint={`Runs in ${config.locale.timezone}. 0 8 * * 1 = Mondays 08:00.`}
+                value={m.whatsappDigest.cron}
+                onChange={(v) => update((d) => { d.modules.whatsappDigest.cron = v; })}
+                error={issue("modules.whatsappDigest.cron")}
+                className="sm:max-w-xs"
+              />
+              <Field
+                label="Recipients"
+                htmlFor="whatsapp-recipients"
+                hint="One number per line in international format."
+                error={issue("modules.whatsappDigest.recipients") ?? firstIssueUnder(issue, "modules.whatsappDigest.recipients", m.whatsappDigest.recipients.length)}
+              >
+                <LinesTextarea
+                  id="whatsapp-recipients"
+                  rows={3}
+                  placeholder="+94770000000"
+                  value={m.whatsappDigest.recipients}
+                  onChange={(v) => update((d) => { d.modules.whatsappDigest.recipients = v; })}
+                />
+              </Field>
+            </>
+          ),
+        },
+      ];
+    case "guestPortal":
+      return [
+        {
+          title: "Registration",
+          description: "Who can sign up through the public booking page, and what they upload.",
+          content: (
+            <>
+              <div className="space-y-3">
+                {meta.residentTypes.map((type) => (
+                  <SwitchField
+                    key={type}
+                    id={`guestPortal-${type}`}
+                    label={type === "local" ? "Local residents can self-register" : "Tourists can self-register"}
+                    checked={m.guestPortal.residentTypes.includes(type)}
+                    onCheckedChange={(on) =>
+                      update((d) => {
+                        const types = new Set(d.modules.guestPortal.residentTypes);
+                        if (on) types.add(type);
+                        else types.delete(type);
+                        d.modules.guestPortal.residentTypes = meta.residentTypes.filter((t) => types.has(t));
+                      })
+                    }
+                  />
+                ))}
+                {issue("modules.guestPortal.residentTypes") && <p className="text-xs text-destructive">{issue("modules.guestPortal.residentTypes")}</p>}
+              </div>
+              <SwitchField
+                id="guestPortal-requireDocumentUpload"
+                label="Require document photos"
+                description="Guests attach ID and licence scans when registering."
+                checked={m.guestPortal.requireDocumentUpload}
+                onCheckedChange={(v) => update((d) => { d.modules.guestPortal.requireDocumentUpload = v; })}
+              />
+            </>
+          ),
+        },
+      ];
     default:
-      return null;
+      return [];
   }
 }
 
