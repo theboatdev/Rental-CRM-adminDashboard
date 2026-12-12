@@ -22,6 +22,10 @@ export type ResidentType = "local" | "tourist";
 /** How a third-party vehicle's supplier charges the tenant (per rented day, monthly lease, flat per booking). */
 export type SupplierCostBasis = "DAILY" | "MONTHLY" | "FIXED";
 export const SUPPLIER_COST_BASES: SupplierCostBasis[] = ["DAILY", "MONTHLY", "FIXED"];
+/** Built-in filters of the tenant app's fleet tab, in their default order. */
+export type VehicleFilter = "status" | "transmission" | "fuelType" | "ownership" | "make" | "documentAlerts";
+export const VEHICLE_FILTERS: VehicleFilter[] = ["status", "transmission", "fuelType", "ownership", "make", "documentAlerts"];
+/** Filters of the tenant app's Renters (client profiles) page, in their default order. */
 export type RenterFilter =
   | "nationality"
   | "active"
@@ -126,6 +130,8 @@ export interface TenantConfig {
       /** Pre-selected basis on new third-party vehicles; must be in supplierCostBases. */
       supplierCostDefaultBasis?: SupplierCostBasis;
       rateOnVehicle: boolean;
+      /** The fleet tab's filters. Absent on older configs (= every built-in filter, no custom ones). */
+      filters?: { builtIn: VehicleFilter[]; customFields: string[] };
     };
     renters: Toggle & {
       /** When on (default): staff can search client profiles. Absent on older configs (= true). */
@@ -141,6 +147,10 @@ export interface TenantConfig {
       reservationMode: "specificVehicle" | "vehicleClass" | "both";
       /** When on, roles without financials:view don't see booking/vehicle rates, totals or deposits. */
       hideBookingPricingWithoutFinancials: boolean;
+      /** How extensions and late returns are charged. Absent on older configs (= customRate). */
+      extraDaysPricing?: "customRate" | "dailyRatePlusLateFee";
+      /** dailyRatePlusLateFee: the late fee pre-filled on a late return; 0 = none. */
+      defaultLateFee?: number;
     };
     calendar: Toggle;
     payments: Toggle;
@@ -166,7 +176,8 @@ export interface TenantConfig {
   };
   fields: Record<FieldSection, { builtIn: Record<string, BuiltInFieldSettings>; custom: CustomField[] }>;
   /** The PDFs the tenant app issues. */
-  documents: { returnReceipt: ReturnReceiptSettings };
+  /** `bookingInvoice` is absent on configs published before it existed (= its defaults). */
+  documents: { returnReceipt: ReturnReceiptSettings; bookingInvoice?: BookingInvoiceSettings };
   limits: { maxVehicles: number; maxUsers: number; storageGb: number };
 }
 
@@ -183,6 +194,26 @@ export interface ReturnReceiptSettings {
   showPayments: boolean;
   showCustomFields: boolean;
   showSignatures: boolean;
+  footer: string;
+  /** The business's Google review page, linked at the end of the receipt. Null = none. Absent on older configs. */
+  googleReviewUrl?: string | null;
+  /** The request printed above the review link. Absent on older configs (= the default). */
+  googleReviewText?: string;
+  paperSize: "A4" | "LETTER";
+}
+
+/**
+ * `documents.bookingInvoice`: the PDF a new booking is emailed to the renter as,
+ * with the full booking amount and what's left to pay (never the plate).
+ */
+export interface BookingInvoiceSettings {
+  /** Email it when staff place a booking. Needs the renter's email and the tenant's SMTP connection. */
+  autoEmail: boolean;
+  title: string;
+  issuerDetails: string[];
+  /** These three may use the placeholders in `PlatformMeta.documentPlaceholders.bookingInvoice`. */
+  emailSubject: string;
+  emailBody: string;
   footer: string;
   paperSize: "A4" | "LETTER";
 }
@@ -248,7 +279,7 @@ export interface PlatformMeta {
   permissions: PermissionMeta[];
   systemRoles: SystemRole[];
   /** The `{placeholders}` each document's texts can use. */
-  documentPlaceholders: { returnReceipt: Array<{ key: string; description: string }> };
+  documentPlaceholders: { returnReceipt: Array<{ key: string; description: string }>; bookingInvoice?: Array<{ key: string; description: string }> };
 }
 
 export interface ConfigIssue {

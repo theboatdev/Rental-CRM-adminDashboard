@@ -89,7 +89,9 @@ export type AuditAction =
   | "member.removed"
   | "invitation.revoked"
   | "integration.whatsapp_updated"
-  | "integration.whatsapp_removed";
+  | "integration.whatsapp_removed"
+  | "integration.smtp_updated"
+  | "integration.smtp_removed";
 
 /** POST /tenants/:id/uploads/logo: a signed upload, posted to Cloudinary with the file. */
 export interface UploadSignature {
@@ -124,6 +126,39 @@ export interface WhatsAppConnectionInput {
   accessToken?: string;
   templateName: string | null;
   templateLanguage: string;
+}
+
+/**
+ * A tenant's own SMTP server, which emails booking invoices. The password
+ * never comes back: `hasPassword` says whether one is stored.
+ */
+export type SmtpConnection =
+  | { available: boolean; connected: false }
+  | {
+      available: boolean;
+      connected: true;
+      host: string;
+      port: number;
+      secure: boolean;
+      username: string;
+      hasPassword: boolean;
+      fromName: string;
+      fromEmail: string;
+      replyTo: string | null;
+      updatedAt: string | null;
+      updatedBy: Actor | null;
+    };
+
+export interface SmtpConnectionInput {
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  /** Left out to keep the current password. */
+  password?: string;
+  fromName: string;
+  fromEmail: string;
+  replyTo: string | null;
 }
 
 /** A member of a tenant (its Clerk organization and its `members` collection). */
@@ -224,6 +259,8 @@ export interface PlatformApi {
   validateConfig(tenantId: string, payload: ConfigPayload): Promise<ConfigValidation>;
   /** The return receipt of a sample rental under a draft config. Fails with `invalid` and the issues if the config doesn't validate. */
   previewReturnReceipt(payload: ConfigPayload): Promise<PdfFile>;
+  /** The booking invoice of a sample booking under a draft config. */
+  previewBookingInvoice(payload: ConfigPayload): Promise<PdfFile>;
   /** Fails with `conflict` when `baseVersion` is no longer the active version. */
   publishConfig(tenantId: string, input: ConfigPayload & { note: string; baseVersion: number | null }): Promise<ConfigVersion>;
   restoreConfigVersion(tenantId: string, version: number, baseVersion: number | null): Promise<ConfigVersion>;
@@ -241,4 +278,9 @@ export interface PlatformApi {
   getWhatsAppConnection(tenantId: string): Promise<WhatsAppConnection>;
   setWhatsAppConnection(tenantId: string, input: WhatsAppConnectionInput): Promise<WhatsAppConnection>;
   removeWhatsAppConnection(tenantId: string): Promise<WhatsAppConnection>;
+  getSmtpConnection(tenantId: string): Promise<SmtpConnection>;
+  setSmtpConnection(tenantId: string, input: SmtpConnectionInput): Promise<SmtpConnection>;
+  removeSmtpConnection(tenantId: string): Promise<SmtpConnection>;
+  /** Checks the saved connection and sends a test email to `to`. Fails when the server refuses. */
+  testSmtpConnection(tenantId: string, to: string): Promise<{ sent: true; to: string }>;
 }

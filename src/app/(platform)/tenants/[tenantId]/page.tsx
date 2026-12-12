@@ -7,6 +7,7 @@ import { LifecycleActions } from "@/components/tenants/lifecycle-actions";
 import { ProvisioningSteps } from "@/components/tenants/provisioning-steps";
 import { StatusBadge } from "@/components/tenants/status-badge";
 import { UsageBar } from "@/components/tenants/usage-bar";
+import { SmtpConnection } from "@/components/tenants/smtp-connection";
 import { WhatsAppConnection } from "@/components/tenants/whatsapp-connection";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -14,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { siteConfig } from "@/config/site";
-import { getActiveConfig, getAuditLog, getPlatformMeta, getProvisioningJob, getTenantOrNotFound, getWhatsAppConnection } from "@/lib/dal";
+import { getActiveConfig, getAuditLog, getPlatformMeta, getProvisioningJob, getSmtpConnection, getTenantOrNotFound, getWhatsAppConnection } from "@/lib/dal";
 import { formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Tenant" };
@@ -39,12 +40,13 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 async function TenantDetail({ params }: { params: Promise<{ tenantId: string }> }) {
   const { tenantId } = await params;
   const tenant = await getTenantOrNotFound(tenantId);
-  const [job, active, activity, meta, whatsapp] = await Promise.all([
+  const [job, active, activity, meta, whatsapp, smtp] = await Promise.all([
     getProvisioningJob(tenantId),
     getActiveConfig(tenantId),
     getAuditLog({ tenantId, limit: 8 }),
     getPlatformMeta(),
     getWhatsAppConnection(tenantId),
+    getSmtpConnection(tenantId),
   ]);
 
   const failedStep = job?.steps.find((step) => step.status === "failed");
@@ -201,6 +203,19 @@ async function TenantDetail({ params }: { params: Promise<{ tenantId: string }> 
           </CardHeader>
           <CardContent>
             <WhatsAppConnection key={JSON.stringify(whatsapp)} tenantId={tenant.id} connection={whatsapp} />
+          </CardContent>
+        </Card>
+
+        <Card className="lg:col-span-3">
+          <CardHeader>
+            <CardTitle>Email (SMTP)</CardTitle>
+            <CardDescription>
+              The tenant&apos;s own mail server, which emails the booking invoice (PDF) to renters when staff place a booking. Turn it on under
+              Config → Documents → Booking invoice.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SmtpConnection key={JSON.stringify(smtp)} tenantId={tenant.id} connection={smtp} autoEmail={config?.documents.bookingInvoice?.autoEmail ?? false} />
           </CardContent>
         </Card>
 

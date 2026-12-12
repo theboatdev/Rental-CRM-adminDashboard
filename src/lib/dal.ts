@@ -79,6 +79,11 @@ export async function getWhatsAppConnection(tenantId: string) {
   return platformApi().getWhatsAppConnection(tenantId);
 }
 
+export async function getSmtpConnection(tenantId: string) {
+  await requireSuperAdmin();
+  return platformApi().getSmtpConnection(tenantId);
+}
+
 export async function getTenantUsers(tenantId: string) {
   await requireSuperAdmin();
   const api = platformApi();
