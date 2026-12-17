@@ -11,6 +11,7 @@ const PREFIXES = [
   { key: "advance", label: "Booking advances", sample: "2026-0043" },
   { key: "renter", label: "Renter profiles", sample: "0146" },
   { key: "supplier", label: "Supplier profiles", sample: "0004" },
+  { key: "supplierPayment", label: "Supplier payments", sample: "2026-0007" },
 ] as const;
 
 export function RulesSection({ config, update, issue }: SectionProps) {
