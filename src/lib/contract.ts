@@ -172,7 +172,7 @@ export interface TenantConfig {
     defaultDepositAmount: number;
     minRentalDays: number;
     touristPermitDocumentKeys: string[];
-    codePrefixes: { rental: string; booking: string; receipt: string; advance: string; renter: string; supplier: string };
+    codePrefixes: { rental: string; booking: string; receipt: string; advance: string; renter: string; supplier: string; supplierPayment?: string };
   };
   fields: Record<FieldSection, { builtIn: Record<string, BuiltInFieldSettings>; custom: CustomField[] }>;
   /** The PDFs the tenant app issues. */
